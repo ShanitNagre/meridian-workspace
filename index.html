@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meridian Deal Workspace — a working prototype for VectorShift</title>
+<meta name="description" content="A private markets deal workspace prototype: data room Q&A, IC memo generation, and a risk register — every claim cited to the exact page, every AI action audit-logged.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0B0D10;--panel:#12151A;--panel-2:#171B21;--raise:#1C2129;--line:#252B34;--line-2:#303845;
+  --amber:#F5A524;--amber-hi:#FFC24D;--amber-soft:rgba(245,165,36,.10);
+  --green:#3DDC97;--green-soft:rgba(61,220,151,.1);--red:#FF6B6B;--red-soft:rgba(255,107,107,.1);
+  --text:#ECE9E2;--muted:#8F96A3;--faint:#5C6370;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--text);font-family:'Instrument Sans',sans-serif;font-size:14.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+::selection{background:var(--amber);color:var(--ink)}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+.mono{font-family:'IBM Plex Mono',monospace}
+
+/* ============ shell ============ */
+.shell{display:grid;grid-template-columns:232px 1fr;height:100vh}
+@media(max-width:860px){.shell{grid-template-columns:1fr;height:auto;min-height:100vh}}
+
+/* rail */
+.rail{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;padding:16px 12px;gap:4px}
+@media(max-width:860px){.rail{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line);padding:10px 12px;position:sticky;top:0;z-index:30}}
+.deal{padding:10px 12px 16px}
+.deal .dn{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px}
+.deal .dn b{color:var(--amber)}
+.deal .ds{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;margin-top:2px}
+@media(max-width:860px){.deal{padding:4px 10px;white-space:nowrap}.deal .ds{display:none}}
+.nav-btn{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;border:1px solid transparent;
+  background:transparent;color:var(--muted);font-size:13.5px;font-weight:500;text-align:left;white-space:nowrap;
+}
+.nav-btn:hover{color:var(--text);background:var(--panel-2)}
+.nav-btn.on{color:var(--text);background:var(--panel-2);border-color:var(--line)}
+.nav-btn .ic{width:17px;text-align:center;color:var(--amber);font-family:'IBM Plex Mono',monospace;font-size:12px}
+.rail .foot{margin-top:auto;padding:12px;font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--faint);line-height:1.7}
+.rail .foot a{color:var(--amber)}
+@media(max-width:860px){.rail .foot{display:none}}
+
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+@media(max-width:860px){.main{overflow:visible}}
+.topbar{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:12px 20px;background:var(--panel)}
+.topbar h1{font-family:'Space Grotesk',sans-serif;font-size:16.5px;font-weight:600;letter-spacing:-.01em}
+.topbar .desc{color:var(--faint);font-size:12.5px;display:none}
+@media(min-width:1100px){.topbar .desc{display:block}}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint)}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(61,220,151,.7)}
+.view{flex:1;overflow-y:auto;padding:20px;display:none}
+.view.on{display:block}
+@media(max-width:860px){.view{overflow:visible}}
+
+/* ============ shared bits ============ */
+.cite{
+  display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10px;
+  color:var(--amber);border:1px solid rgba(245,165,36,.4);border-radius:5px;
+  padding:1px 6px;margin:0 2px;cursor:pointer;vertical-align:1px;background:var(--amber-soft);white-space:nowrap;
+}
+.cite:hover{background:rgba(245,165,36,.25)}
+.cite.bad{color:var(--red);border-color:rgba(255,107,107,.5);background:var(--red-soft);cursor:default}
+.flag{border-left:3px solid var(--amber);background:var(--amber-soft);border-radius:0 8px 8px 0;padding:9px 13px;margin-top:10px;font-size:13px;color:var(--muted)}
+.flag b{color:var(--amber)}
+.chip{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;border-radius:99px;padding:3px 10px;border:1px solid var(--line);color:var(--muted)}
+.chip.hi{color:var(--red);border-color:rgba(255,107,107,.4);background:var(--red-soft)}
+.chip.md{color:var(--amber);border-color:rgba(245,165,36,.4);background:var(--amber-soft)}
+.chip.lo{color:var(--green);border-color:rgba(61,220,151,.4);background:var(--green-soft)}
+.spin{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--faint)}
+.spin::after{content:'';animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.btn{
+  background:var(--amber);color:var(--ink);border:none;border-radius:9px;
+  font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:13.5px;padding:10px 18px;
+}
+.btn:hover{background:var(--amber-hi)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--amber)}
+
+/* ============ ask view ============ */
+.ask-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;height:100%}
+@media(max-width:1020px){.ask-grid{grid-template-columns:1fr;height:auto}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:13px;display:flex;flex-direction:column;min-height:420px;overflow:hidden}
+.pane-h{padding:11px 14px;border-bottom:1px solid var(--line);font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber);display:flex;gap:8px;align-items:center}
+.pane-h .r{margin-left:auto;color:var(--faint);text-transform:none;letter-spacing:0}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;max-height:58vh}
+.m-q{align-self:flex-end;max-width:88%;background:var(--raise);border:1px solid var(--line);border-radius:11px 11px 4px 11px;padding:9px 13px;font-size:13.5px}
+.m-a{align-self:flex-start;max-width:96%;background:var(--panel-2);border:1px solid var(--line);border-radius:11px 11px 11px 4px;padding:12px 14px;font-size:13.5px}
+.m-a p{margin-bottom:7px}.m-a p:last-child{margin-bottom:0}
+.trace{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.trace summary{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.trace .tr{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--faint);padding:2px 0}
+.trace .tr b{color:var(--green);font-weight:500}
+.sugg{display:flex;gap:7px;flex-wrap:wrap;padding:0 12px 10px}
+.sug{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px;background:transparent}
+.sug:hover{border-color:var(--amber);color:var(--text)}
+.sug.trap{border-style:dashed}
+.composer{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px}
+.composer input{flex:1;background:var(--ink);border:1px solid var(--line);border-radius:9px;color:var(--text);font-family:inherit;font-size:13.5px;padding:11px 13px;outline:none}
+.composer input:focus{border-color:var(--amber)}
+
+/* docs pane */
+.doc-tabs{display:flex;gap:6px;padding:9px 11px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.doc-tab{font-family:'IBM Plex Mono',monospace;font-size:10.5px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;color:var(--muted);background:transparent}
+.doc-tab.on{border-color:var(--amber);color:var(--amber);background:var(--amber-soft)}
+.doc-body{padding:4px 14px 18px;overflow-y:auto;flex:1;max-height:58vh}
+.page{margin-top:14px}
+.page .pnum{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--faint);letter-spacing:.14em;text-transform:uppercase;border-bottom:1px dashed var(--line);padding-bottom:3px;margin-bottom:6px}
+.page pre{white-space:pre-wrap;font-family:'Instrument Sans',sans-serif;font-size:12.8px;color:var(--muted);transition:background .3s;border-radius:7px;padding:5px 7px}
+.page.hot pre{background:var(--amber-soft);color:var(--text);outline:1px solid rgba(245,165,36,.4)}
+
+/* ============ memo view ============ */
+.memo-wrap{max-width:820px;margin:0 auto}
+.memo-hero{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.memo-hero p{color:var(--muted);font-size:13.5px;flex:1;min-width:240px}
+.memo{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:26px 30px}
+.memo .mh{font-family:'Space Grotesk',sans-serif;font-size:21px;font-weight:700;letter-spacing:-.01em}
+.memo .ms{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;margin:4px 0 18px}
+.memo section{margin-bottom:20px}
+.memo h3{font-family:'Space Grotesk',sans-serif;font-size:14.5px;letter-spacing:.02em;color:var(--amber);text-transform:uppercase;margin-bottom:7px;border-bottom:1px solid var(--line);padding-bottom:5px}
+.memo .body{font-size:13.8px;color:var(--text)}
+.memo .body p{margin-bottom:8px}
+.memo .pending{color:var(--faint);font-family:'IBM Plex Mono',monospace;font-size:11.5px}
+
+/* ============ risk view ============ */
+.risk-wrap{max-width:920px;margin:0 auto}
+.risk-hero{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.risk-hero p{color:var(--muted);font-size:13.5px;flex:1;min-width:240px}
+.risk{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px 18px;margin-bottom:12px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
+.risk .sev{padding-top:2px}
+.risk h4{font-family:'Space Grotesk',sans-serif;font-size:15px;margin-bottom:4px}
+.risk p{color:var(--muted);font-size:13.3px}
+.risk .q{margin-top:8px;font-size:12.8px;color:var(--text)}
+.risk .q b{color:var(--amber);font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:2px}
+
+/* ============ audit view ============ */
+.audit-wrap{max-width:920px;margin:0 auto}
+.audit-table{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:11.5px}
+.audit-table th{text-align:left;color:var(--faint);font-weight:500;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:10px 10px 8px 0;border-bottom:1px solid var(--line)}
+.audit-table td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);color:var(--muted);vertical-align:top}
+.audit-table td.ok{color:var(--green)}
+.audit-table td.warn{color:var(--amber)}
+.audit-empty{color:var(--faint);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:24px 0}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="rail">
+    <div class="deal">
+      <div class="dn">MERIDIAN<b>.</b></div>
+      <div class="ds">Project Meridian · 3PL · synthetic deal</div>
+    </div>
+    <button class="nav-btn on" data-v="ask"><span class="ic">?</span>Ask the data room</button>
+    <button class="nav-btn" data-v="memo"><span class="ic">¶</span>IC memo draft</button>
+    <button class="nav-btn" data-v="risk"><span class="ic">⚑</span>Risk register</button>
+    <button class="nav-btn" data-v="audit"><span class="ic">≡</span>Audit log</button>
+    <div class="foot">
+      Prototype by <a href="https://shanitnagre.github.io">Shanit Nagre</a> for VectorShift.<br><br>
+      LLMs for judgment.<br>Deterministic systems for facts.
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <h1 id="vtitle">Ask the data room</h1>
+      <span class="desc" id="vdesc">Every claim cited to the page. Every citation verified against the corpus before it renders.</span>
+      <div class="status"><span class="dot"></span><span id="stat">13 pages indexed · llama-3.3-70b</span></div>
+    </div>
+
+    <!-- ================= ASK ================= -->
+    <div class="view on" id="v-ask">
+      <div class="ask-grid">
+        <div class="pane">
+          <div class="pane-h">Q&A <span class="r">answers only from the corpus</span></div>
+          <div class="msgs" id="msgs">
+            <div class="m-a"><p>Ask anything about <b>Project Meridian</b>. Click any citation chip to jump to the exact page it came from. If the data room can't support an answer, I flag it as an open diligence question instead of guessing.</p></div>
+          </div>
+          <div class="sugg" id="sugg"></div>
+          <div class="composer">
+            <input id="q" type="text" placeholder="e.g. What happens if NorthStar leaves?" autocomplete="off">
+            <button class="btn" id="askbtn">Ask</button>
+          </div>
+        </div>
+        <div class="pane">
+          <div class="pane-h">Data room <span class="r" id="docmeta"></span></div>
+          <div class="doc-tabs" id="tabs"></div>
+          <div class="doc-body" id="docbody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MEMO ================= -->
+    <div class="view" id="v-memo">
+      <div class="memo-wrap">
+        <div class="memo-hero">
+          <p>One click drafts a first-pass IC memo, section by section, from the data room alone — every line cited, and anything the documents can't support becomes an <b>open diligence question</b> rather than filler.</p>
+          <button class="btn" id="genmemo">Generate IC memo</button>
+          <button class="btn ghost" id="exportmemo" style="display:none">Export .md</button>
+        </div>
+        <div class="memo" id="memo">
+          <div class="mh">Investment Committee Memo — Project Meridian</div>
+          <div class="ms">First-pass draft · generated from data room · citations verified client-side</div>
+          <div id="memosections"><p class="pending">Press "Generate IC memo" to draft. Sections build one by one so you can watch the sourcing happen.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= RISK ================= -->
+    <div class="view" id="v-risk">
+      <div class="risk-wrap">
+        <div class="risk-hero">
+          <p>Extracts the risk picture from the corpus and pairs each risk with the <b>management question an associate should actually ask</b>. Severity is the model's judgment; the underlying facts are cited and verifiable.</p>
+          <button class="btn" id="genrisk">Build risk register</button>
+        </div>
+        <div id="risks"><p class="audit-empty">No risks extracted yet.</p></div>
+      </div>
+    </div>
+
+    <!-- ================= AUDIT ================= -->
+    <div class="view" id="v-audit">
+      <div class="audit-wrap">
+        <p style="color:var(--muted);font-size:13.5px;margin-bottom:16px">Every AI action in this workspace is logged: what was asked, which pages were retrieved, which model answered, how long it took, and whether every citation survived verification. <b style="color:var(--text)">If it isn't logged, it didn't happen</b> — the bar institutional buyers hold this category to.</p>
+        <table class="audit-table">
+          <thead><tr><th>Time</th><th>Action</th><th>Pages retrieved</th><th>Model</th><th>Latency</th><th>Citations</th></tr></thead>
+          <tbody id="auditrows"><tr><td colspan="6" class="audit-empty">No actions yet. Ask a question or generate the memo.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const WORKER_URL = "https://geo-visibility-proxy.shanitnagre.workers.dev/";
+const MODEL = "llama-3.3-70b-versatile";
+
+/* ================= SYNTHETIC DATA ROOM ================= */
+const DOCS = [
+  { id:"CIM", name:"CIM_Excerpt.pdf", pages:[
+    {n:1, text:"PROJECT MERIDIAN — CONFIDENTIAL INFORMATION MEMORANDUM (EXCERPT)\nMeridian Logistics Pvt Ltd is a mid-market third-party logistics (3PL) provider specialising in temperature-controlled warehousing and last-mile distribution for pharmaceutical and specialty food clients. The Company operates from three owned facilities located in Pune, Nagpur, and Hyderabad, with a combined 1.1M sq ft of racked storage."},
+    {n:2, text:"BUSINESS OVERVIEW\nThe Company serves 41 active customers under multi-year master service agreements. Services are billed on a hybrid model: fixed storage fees (61% of FY2025 revenue) and variable throughput fees (39%). Management highlights a 96.4% order accuracy rate and 99.1% cold-chain compliance across FY2025 audits."},
+    {n:3, text:"FINANCIAL HIGHLIGHTS\nFY2025 revenue was INR 402 crore (~USD 48.2M), up 14.6% YoY. Reported EBITDA was INR 76 crore (~USD 9.1M), an 18.9% margin. Management attributes margin expansion of 210 bps to automation of putaway and picking at the Pune facility completed in Q2 FY2025."},
+    {n:4, text:"CUSTOMER CONCENTRATION\nThe top customer, NorthStar Retail, accounted for 22% of FY2025 revenue. The top five customers together represented 54% of revenue. No other single customer exceeded 9%. Management notes that NorthStar volumes have grown 19% YoY for three consecutive years."},
+    {n:5, text:"GROWTH STRATEGY\nManagement's plan targets a fourth facility in NCR by FY2027, funded through internal accruals, and expansion of value-added services (kitting, serialisation) which carried a 31% gross margin in FY2025 versus 24% for core warehousing."},
+    {n:6, text:"KEY RISKS (AS DISCLOSED)\nManagement identifies three principal risks: (i) customer concentration in NorthStar Retail; (ii) diesel price pass-through lags in last-mile contracts, historically a 60–90 day repricing cycle; and (iii) wage inflation in warehouse labour, running at 8–9% annually in operating geographies."}
+  ]},
+  { id:"FIN", name:"Financial_Summary.xlsx", pages:[
+    {n:1, text:"SHEET 1 — REVENUE BRIDGE (INR crore)\nFY2023: 312 | FY2024: 351 | FY2025: 402\nYoY growth: FY2024 +12.5%, FY2025 +14.6%.\nRevenue mix FY2025: fixed storage 245 (61%), variable throughput 157 (39%)."},
+    {n:2, text:"SHEET 2 — PROFITABILITY\nEBITDA: FY2023 52 (16.7%) | FY2024 59 (16.8%) | FY2025 76 (18.9%).\nOne-time items in FY2025: INR 4.2 crore insurance recovery relating to the FY2024 Nagpur cold-storage compressor failure, included within other operating income."},
+    {n:3, text:"SHEET 3 — CAPEX & DEBT\nFY2025 capex: INR 38 crore, of which INR 26 crore was Pune automation. Net debt as at 31 March 2025: INR 61 crore. Weighted average cost of borrowing: 9.4%. No off-balance-sheet lease obligations disclosed; all three facilities are owned."}
+  ]},
+  { id:"MSA", name:"MSA_NorthStar_Retail.pdf", pages:[
+    {n:1, text:"MASTER SERVICE AGREEMENT — MERIDIAN LOGISTICS & NORTHSTAR RETAIL (EXCERPT)\nInitial Term: 1 January 2023 to 31 December 2027. Renewal: automatic 24-month extensions unless either party serves notice 180 days prior to expiry."},
+    {n:2, text:"TERMINATION\nClause 14.2: NorthStar Retail may terminate for convenience upon ninety (90) days written notice, subject to payment of unamortised racking customisation costs, capped at INR 3.5 crore in year one and reducing linearly to zero by the end of the Initial Term."},
+    {n:3, text:"PRICING\nClause 9.1: Storage fees escalate 3% annually on each anniversary of the Effective Date. Clause 9.4: fuel surcharge on last-mile services adjusts quarterly against the IOCL diesel index, with a 60-day implementation lag."},
+    {n:4, text:"SERVICE LEVELS\nSchedule C: 96% order accuracy floor and 99% cold-chain compliance floor, measured monthly. Two consecutive months below floor entitles NorthStar to service credits of 2% of monthly invoice value and, after a third consecutive month, a right to terminate under Clause 14.3."}
+  ]}
+];
+
+/* ================= NAV ================= */
+const VIEWS = {
+  ask:["Ask the data room","Every claim cited to the page. Every citation verified against the corpus before it renders."],
+  memo:["IC memo draft","A first-pass memo, section by section — gaps become open diligence questions, not filler."],
+  risk:["Risk register","Cited facts, model judgment on severity, and the management question to ask next."],
+  audit:["Audit log","Every AI action: pages retrieved, model, latency, citation verification. If it isn't logged, it didn't happen."]
+};
+document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  document.getElementById('v-'+b.dataset.v).classList.add('on');
+  document.getElementById('vtitle').textContent=VIEWS[b.dataset.v][0];
+  document.getElementById('vdesc').textContent=VIEWS[b.dataset.v][1];
+});
+
+/* ================= DOC VIEWER ================= */
+const tabs=document.getElementById('tabs'),docbody=document.getElementById('docbody');
+let activeDoc=DOCS[0].id;
+function renderTabs(){tabs.innerHTML=DOCS.map(d=>`<button class="doc-tab ${d.id===activeDoc?'on':''}" data-d="${d.id}">${d.name}</button>`).join('');
+  tabs.querySelectorAll('.doc-tab').forEach(b=>b.onclick=()=>{activeDoc=b.dataset.d;renderTabs();renderDoc();});}
+function renderDoc(){const d=DOCS.find(x=>x.id===activeDoc);
+  docbody.innerHTML=d.pages.map(p=>`<div class="page" id="pg-${d.id}-${p.n}"><div class="pnum">${d.name} · page ${p.n}</div><pre>${p.text}</pre></div>`).join('');}
+document.getElementById('docmeta').textContent=DOCS.reduce((a,d)=>a+d.pages.length,0)+" pages";
+renderTabs();renderDoc();
+function jumpTo(docId,pageN){
+  document.querySelector('.nav-btn[data-v="ask"]').click();
+  if(activeDoc!==docId){activeDoc=docId;renderTabs();renderDoc();}
+  const el=document.getElementById(`pg-${docId}-${pageN}`);if(!el)return;
+  document.querySelectorAll('.page.hot').forEach(x=>x.classList.remove('hot'));
+  el.classList.add('hot');el.scrollIntoView({behavior:'smooth',block:'center'});
+  setTimeout(()=>el.classList.remove('hot'),2600);
+}
+window.jumpTo=jumpTo;
+
+/* ================= RETRIEVAL ================= */
+const STOP=new Set("the a an of to in and or for is are was were be on at by with from as it its this that what how which who does do can if".split(" "));
+const toks=s=>s.toLowerCase().replace(/[^a-z0-9% ]/g," ").split(/\s+/).filter(w=>w.length>2&&!STOP.has(w));
+function retrieve(q,k=5){
+  const qt=toks(q),scored=[];
+  DOCS.forEach(d=>d.pages.forEach(p=>{
+    const pt=toks(p.text);let s=0;qt.forEach(t=>{s+=pt.filter(x=>x===t||x.startsWith(t)).length;});
+    if(s>0)scored.push({doc:d.id,name:d.name,page:p.n,score:s,text:p.text});
+  }));
+  scored.sort((a,b)=>b.score-a.score);return scored.slice(0,k);
+}
+
+/* ================= AUDIT LOG ================= */
+const audit=[];
+function logAction(action,pages,latency,cited,failed){
+  audit.unshift({t:new Date(),action,pages,latency,cited,failed});
+  const tb=document.getElementById('auditrows');
+  tb.innerHTML=audit.map(a=>`<tr>
+    <td>${a.t.toLocaleTimeString()}</td><td style="color:var(--text)">${a.action}</td>
+    <td>${a.pages}</td><td>${MODEL.split('-').slice(0,3).join('-')}</td><td>${a.latency}ms</td>
+    <td class="${a.failed>0?'warn':'ok'}">${a.cited} verified${a.failed>0?` · ${a.failed} blocked`:''}</td>
+  </tr>`).join('');
+}
+
+/* ================= LLM CALL + VERIFY ================= */
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+async function llm(system,user){
+  const t0=performance.now();
+  const parse=d=>d.choices?.[0]?.message?.content||d.content?.[0]?.text||d.response||d.output||d.text||d.result||"";
+  // attempt 1: OpenAI-style chat body
+  let raw="";
+  try{
+    const r=await fetch(WORKER_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model:MODEL,temperature:0.1,max_tokens:520,
+        messages:[{role:"system",content:system},{role:"user",content:user}]})});
+    raw=parse(await r.json());
+  }catch(e){}
+  // attempt 2: simple prompt body (older worker contracts)
+  if(!raw){
+    const r=await fetch(WORKER_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({prompt:system+"\n\n"+user,model:MODEL})});
+    raw=parse(await r.json());
+  }
+  if(!raw)throw new Error("empty");
+  return {raw,ms:Math.round(performance.now()-t0)};
+}
+function verifyAndRender(raw){
+  let cited=0,failed=0;
+  const html=esc(raw).replace(/\[\[(CIM|FIN|MSA):(\d+)\]\]/g,(m,d,p)=>{
+    const doc=DOCS.find(x=>x.id===d);const ok=doc&&doc.pages.some(x=>x.n===+p);
+    if(!ok){failed++;return `<span class="cite bad">unverified — blocked</span>`;}
+    cited++;return `<span class="cite" onclick="jumpTo('${d}',${p})">${doc.name.split('_')[0]} · p.${p}</span>`;
+  }).replace(/\n\n/g,"</p><p>").replace(/\n/g,"<br>");
+  return {html,cited,failed};
+}
+const RULES=`RULES:
+1. Use ONLY the excerpts provided. Never use outside knowledge.
+2. Every factual claim must be immediately followed by a citation token in the exact form [[DOC:page]], e.g. [[CIM:4]] or [[MSA:2]].
+3. If the excerpts cannot support something, do not guess — state plainly what is not in the data room.`;
+
+/* ================= ASK ================= */
+const SUGGS=["What is the customer concentration risk?","Can NorthStar walk away from the contract early?","Is the FY2025 EBITDA margin clean?","What is management's EBITDA forecast for FY2028?"];
+const suggEl=document.getElementById('sugg');
+SUGGS.forEach((s,i)=>{const b=document.createElement('button');b.className='sug'+(i===3?' trap':'');b.textContent=s;
+  b.onclick=()=>{document.getElementById('q').value=s;ask();};suggEl.appendChild(b);});
+const msgs=document.getElementById('msgs'),qin=document.getElementById('q'),askbtn=document.getElementById('askbtn');
+askbtn.onclick=ask;qin.addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+
+async function ask(){
+  const q=qin.value.trim();if(!q)return;
+  qin.value='';askbtn.disabled=true;
+  msgs.insertAdjacentHTML('beforeend',`<div class="m-q">${esc(q)}</div>`);
+  const th=document.createElement('div');th.className='m-a';
+  th.innerHTML=`<span class="spin">retrieving → drafting → verifying citations</span>`;
+  msgs.appendChild(th);msgs.scrollTop=msgs.scrollHeight;
+  const hits=retrieve(q);
+  const excerpts=hits.map(h=>`[${h.doc} p.${h.page}] ${h.text}`).join("\n\n");
+  const system=`You answer questions about a deal data room for a private markets analyst.\n${RULES}\n4. End with exactly one line: VERDICT: ANSWERED or VERDICT: PARTIAL or VERDICT: NOT_IN_DATA_ROOM\n5. Under 130 words, analyst-crisp.`;
+  try{
+    const {raw,ms}=await llm(system,`EXCERPTS:\n${excerpts}\n\nQUESTION: ${q}`);
+    let verdict="ANSWERED";
+    const clean=raw.replace(/VERDICT:\s*(ANSWERED|PARTIAL|NOT_IN_DATA_ROOM)/i,(m,v)=>{verdict=v.toUpperCase();return"";}).trim();
+    const {html,cited,failed}=verifyAndRender(clean);
+    let flags="";
+    if(verdict==="NOT_IN_DATA_ROOM")flags=`<div class="flag"><b>Not in the data room.</b> Logged as an open diligence question instead of a guess.</div>`;
+    if(verdict==="PARTIAL")flags=`<div class="flag"><b>Partially supported.</b> Gaps are stated, not filled.</div>`;
+    if(failed>0)flags+=`<div class="flag"><b>${failed} citation(s) failed verification</b> and were blocked. The model doesn't get the final word on facts.</div>`;
+    const trace=`<details class="trace"><summary>Retrieval trace · ${hits.length} pages</summary>${hits.map(h=>`<div class="tr"><b>score ${h.score}</b> — ${h.name} p.${h.page}</div>`).join("")}</details>`;
+    th.innerHTML=`<p>${html}</p>${flags}${trace}`;
+    logAction(`Q&A: "${q.slice(0,42)}${q.length>42?'…':''}"`,hits.map(h=>`${h.doc} p.${h.page}`).join(", "),ms,cited,failed);
+  }catch(e){
+    th.innerHTML=`<div class="flag"><b>Backend unreachable.</b> Check WORKER_URL in the page source — retrieval, verification, and logging all run client-side.</div>`;
+  }
+  msgs.scrollTop=msgs.scrollHeight;askbtn.disabled=false;
+}
+
+/* ================= IC MEMO ================= */
+const MEMO_SECTIONS=[
+  ["Executive Summary","Summarise the opportunity in 3-4 sentences: what the company does, scale, growth, headline profitability."],
+  ["Business Overview","Describe the business model, customer base, service mix and operational KPIs."],
+  ["Financial Performance","Cover revenue trajectory, EBITDA and margin trend, quality of earnings issues, capex and leverage."],
+  ["Key Risks","Set out the principal risks an IC should weigh, combining disclosed risks with anything the documents imply (e.g. contract terms)."],
+  ["Open Diligence Questions","List 4-5 specific questions for management that the data room CANNOT answer. Do not cite for these; they are gaps by definition."]
+];
+let memoMD="";
+document.getElementById('genmemo').onclick=async function(){
+  this.disabled=true;memoMD="";
+  const holder=document.getElementById('memosections');holder.innerHTML="";
+  const allText=DOCS.map(d=>d.pages.map(p=>`[${d.id} p.${p.n}] ${p.text}`).join("\n\n")).join("\n\n");
+  for(const [title,brief] of MEMO_SECTIONS){
+    const sec=document.createElement('section');
+    sec.innerHTML=`<h3>${title}</h3><div class="body"><span class="spin">drafting</span></div>`;
+    holder.appendChild(sec);
+    const noCite=title.startsWith("Open");
+    const system=`You are drafting the "${title}" section of a first-pass IC memo for a private markets fund.\n${noCite?"List concrete questions the data room cannot answer. No citations needed. Use short numbered lines.":RULES}\nKeep it under 120 words. No heading — body text only.`;
+    try{
+      const {raw,ms}=await llm(system,`DATA ROOM:\n${allText}\n\nSECTION BRIEF: ${brief}`);
+      const {html,cited,failed}=verifyAndRender(raw);
+      sec.querySelector('.body').innerHTML=`<p>${html}</p>${failed>0?`<div class="flag"><b>${failed} citation(s) blocked</b> by verification.</div>`:""}`;
+      memoMD+=`## ${title}\n\n${raw.replace(/\[\[(\w+):(\d+)\]\]/g,"[$1 p.$2]")}\n\n`;
+      logAction(`IC memo: ${title}`,"full corpus (13 pages)",ms,cited,failed);
+    }catch(e){
+      sec.querySelector('.body').innerHTML=`<div class="flag"><b>Backend unreachable</b> for this section.</div>`;
+    }
+  }
+  this.disabled=false;
+  const ex=document.getElementById('exportmemo');ex.style.display='inline-block';
+  ex.onclick=()=>{
+    const blob=new Blob([`# Investment Committee Memo — Project Meridian\n\n_First-pass draft, generated from data room. Verify all figures._\n\n${memoMD}`],{type:"text/markdown"});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download="IC_Memo_Project_Meridian.md";a.click();
+  };
+};
+
+/* ================= RISK REGISTER ================= */
+document.getElementById('genrisk').onclick=async function(){
+  this.disabled=true;
+  const holder=document.getElementById('risks');
+  holder.innerHTML=`<p class="audit-empty"><span class="spin">extracting risks from 13 pages</span></p>`;
+  const allText=DOCS.map(d=>d.pages.map(p=>`[${d.id} p.${p.n}] ${p.text}`).join("\n\n")).join("\n\n");
+  const system=`You are building a diligence risk register from a deal data room.\n${RULES}\nReturn EXACTLY this format, one block per risk, 4 risks, no other text:\nRISK: <title, max 8 words>\nSEVERITY: HIGH or MEDIUM or LOW\nWHY: <1-2 sentences with citations>\nASK: <the single sharpest question to put to management>\n---`;
+  try{
+    const {raw,ms}=await llm(system,`DATA ROOM:\n${allText}\n\nBuild the register. Combine disclosed risks with what the contract terms imply.`);
+    const blocks=raw.split(/---+/).map(b=>b.trim()).filter(b=>b.includes("RISK:"));
+    let totC=0,totF=0;
+    holder.innerHTML=blocks.map(b=>{
+      const g=k=>((b.match(new RegExp(k+":\\s*([\\s\\S]*?)(?=\\n[A-Z]+:|$)"))||[])[1]||"").trim();
+      const sev=g("SEVERITY").toUpperCase().startsWith("H")?"hi":g("SEVERITY").toUpperCase().startsWith("M")?"md":"lo";
+      const why=verifyAndRender(g("WHY"));totC+=why.cited;totF+=why.failed;
+      return `<div class="risk">
+        <div class="sev"><span class="chip ${sev}">${sev==='hi'?'High':sev==='md'?'Medium':'Low'}</span></div>
+        <div><h4>${esc(g("RISK"))}</h4><p>${why.html}</p>
+        <div class="q"><b>Ask management</b>${esc(g("ASK"))}</div></div>
+      </div>`;
+    }).join("")||`<p class="audit-empty">Couldn't parse the register — try again.</p>`;
+    logAction("Risk register build","full corpus (13 pages)",ms,totC,totF);
+  }catch(e){
+    holder.innerHTML=`<div class="flag"><b>Backend unreachable.</b> Check WORKER_URL in the page source.</div>`;
+  }
+  this.disabled=false;
+};
+</script>
+</body>
+</html>
